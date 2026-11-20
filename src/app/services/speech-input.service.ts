@@ -1,4 +1,4 @@
-import { Inject, Injectable, InjectionToken } from '@angular/core';
+import { Inject, Injectable, InjectionToken, NgZone } from '@angular/core';
 import { Observable } from 'rxjs';
 
 export type VoiceLang = 'en-US' | 'zh-CN';
@@ -31,11 +31,16 @@ export class SpeechInputService {
   readonly supported: boolean;
   private recognition: any = null;
 
-  constructor(@Inject(SPEECH_RECOGNITION) private readonly ctor: (new () => any) | null) {
+  constructor(@Inject(SPEECH_RECOGNITION) private readonly ctor: (new () => any) | null, private readonly zone: NgZone) {
     this.supported = ctor !== null;
   }
 
-  /** Listens once in `lang`; emits the text as it changes, and completes when listening ends. */
+  /**
+   * Listens once in `lang`; emits the text as it changes, and completes when listening ends.
+   * The browser fires the recogniser's callbacks outside Angular's zone (zone.js doesn't patch
+   * SpeechRecognition), so every emission is brought back into the zone or the screen won't update.
+   * Unsubscribing aborts the recogniser and drops anything it delivers afterwards.
+   */
   start(lang: VoiceLang): Observable<SpeechEvent> {
     return new Observable<SpeechEvent>(subscriber => {
       if (!this.ctor) {
@@ -52,14 +57,15 @@ export class SpeechInputService {
         const results = Array.from(event.results as ArrayLike<any>);
         const text = results.map(r => r[0].transcript).join('');
         const final = results.length > 0 && !!results[results.length - 1].isFinal;
-        subscriber.next({ kind: 'text', text, final });
+        this.zone.run(() => subscriber.next({ kind: 'text', text, final }));
       };
-      recognition.onerror = (event: any) => subscriber.next({ kind: 'error', code: String(event?.error ?? 'unknown') });
+      recognition.onerror = (event: any) =>
+        this.zone.run(() => subscriber.next({ kind: 'error', code: String(event?.error ?? 'unknown') }));
       recognition.onend = () => {
         if (this.recognition === recognition) {
           this.recognition = null;
         }
-        subscriber.complete();
+        this.zone.run(() => subscriber.complete());
       };
       this.recognition = recognition;
       try {
@@ -69,6 +75,13 @@ export class SpeechInputService {
         subscriber.next({ kind: 'error', code: 'start-failed' });
         subscriber.complete();
       }
+      return () => {
+        recognition.onresult = recognition.onerror = recognition.onend = null;
+        if (this.recognition === recognition) {
+          this.recognition = null;
+          recognition.abort();
+        }
+      };
     });
   }
 

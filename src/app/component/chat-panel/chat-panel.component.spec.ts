@@ -182,6 +182,7 @@ describe('ChatPanelComponent', () => {
 
 describe('ChatPanelComponent voice input', () => {
   const BLOCKED = 'Microphone access is blocked. Allow it in your browser settings, or type your question.';
+  const DICTATION_OFF = 'Voice input is turned off on this device. On iPhone, turn on Dictation in Settings → General → Keyboard, or type your question.';
   const UNAVAILABLE = "Voice input isn't available right now. Please type your question.";
 
   let fixture: ComponentFixture<ChatPanelComponent>;
@@ -389,6 +390,26 @@ describe('ChatPanelComponent voice input', () => {
     heard.next({ kind: 'error', code: 'not-allowed' });
     fixture.detectChanges();
     expect(q('voice-error')!.textContent!.trim()).toBe(BLOCKED);
+  });
+
+  // Review M5, re-graded Important: on iPhone this code means Dictation is off, not a browser setting.
+  it('service-not-allowed points to Dictation', async () => {
+    await setup();
+    tapMic();
+    heard.next({ kind: 'error', code: 'service-not-allowed' });
+    fixture.detectChanges();
+    expect(q('voice-error')!.textContent!.trim()).toBe(DICTATION_OFF);
+  });
+
+  // Review I1: stop() still delivers a final result, which put the sent question back in the box.
+  it('a late result after sending does not refill the box', async () => {
+    await setup();
+    tapMic();
+    hear('who is leading');
+    component.send();
+    hear('who is leading', true);
+    expect(component.draft).toBe('');
+    expect(component.listening).toBeFalse();
   });
 
   it('no-speech is quiet', async () => {

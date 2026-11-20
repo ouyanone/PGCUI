@@ -7,6 +7,8 @@ import { AuthService } from '../../services/auth.service';
 import { SpeechEvent, SpeechInputService, VoiceLang } from '../../services/speech-input.service';
 
 const VOICE_BLOCKED = 'Microphone access is blocked. Allow it in your browser settings, or type your question.';
+/** Safari reports this when Siri & Dictation is off, which is the usual iPhone cause. */
+const VOICE_DICTATION_OFF = 'Voice input is turned off on this device. On iPhone, turn on Dictation in Settings → General → Keyboard, or type your question.';
 const VOICE_UNAVAILABLE = "Voice input isn't available right now. Please type your question.";
 /** Recogniser errors that need no message: nothing was said, or listening was stopped on purpose. */
 const VOICE_QUIET = ['no-speech', 'aborted'];
@@ -69,7 +71,8 @@ export class ChatPanelComponent implements OnChanges, OnDestroy {
     if (!question || this.waiting) {
       return;
     }
-    this.stopListening();
+    // Cancel, not stop: stop() still delivers a final result, which would refill the box just sent.
+    this.cancelListening();
     const line: ChatLine = { question };
     this.lines = [...this.lines, line];
     this.draft = '';
@@ -100,7 +103,7 @@ export class ChatPanelComponent implements OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.stopListening();
+    this.cancelListening();
   }
 
   toggleLang(): void {
@@ -117,30 +120,43 @@ export class ChatPanelComponent implements OnChanges, OnDestroy {
     }
     this.voiceBase = this.draft.trim();
     this.listening = true;
-    this.listen = this.speech.start(this.voiceLang).subscribe({
+    const listen = this.speech.start(this.voiceLang).subscribe({
       next: event => this.onSpeech(event),
       complete: () => {
         this.listening = false;
         this.listen = undefined;
       },
     });
+    // A start that fails completes inside subscribe(); don't keep that closed subscription.
+    this.listen = listen.closed ? undefined : listen;
   }
 
   private onSpeech(event: SpeechEvent): void {
     if (event.kind === 'text') {
       const text = (this.voiceBase ? this.voiceBase + ' ' : '') + event.text.trim();
       this.draft = text.slice(0, ChatPanelComponent.MAX_QUESTION);
-    } else if (event.code === 'not-allowed' || event.code === 'service-not-allowed') {
+    } else if (event.code === 'not-allowed') {
       this.voiceError = VOICE_BLOCKED;
+    } else if (event.code === 'service-not-allowed') {
+      this.voiceError = VOICE_DICTATION_OFF;
     } else if (!VOICE_QUIET.includes(event.code)) {
       this.voiceError = VOICE_UNAVAILABLE;
     }
   }
 
+  /** Ends listening gracefully: the recogniser delivers what it heard, then ends. */
   private stopListening(): void {
     if (this.listening) {
       this.speech.stop();
     }
+  }
+
+  /** Ends listening at once and ignores anything the recogniser still delivers. */
+  private cancelListening(): void {
+    this.stopListening();
+    this.listen?.unsubscribe();
+    this.listen = undefined;
+    this.listening = false;
   }
 
   private render(markdown: string): string {

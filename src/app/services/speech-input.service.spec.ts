@@ -1,3 +1,4 @@
+import { NgZone } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { SPEECH_RECOGNITION, SpeechEvent, SpeechInputService } from './speech-input.service';
@@ -12,6 +13,7 @@ class FakeRecognition {
   maxAlternatives = 0;
   startCalls = 0;
   stopCalls = 0;
+  abortCalls = 0;
   onresult: ((e: any) => void) | null = null;
   onerror: ((e: any) => void) | null = null;
   onend: (() => void) | null = null;
@@ -29,6 +31,10 @@ class FakeRecognition {
 
   stop(): void {
     this.stopCalls++;
+  }
+
+  abort(): void {
+    this.abortCalls++;
   }
 
   /** Fires onresult with [transcript, isFinal] pairs, shaped like a SpeechRecognitionEvent. */
@@ -149,6 +155,34 @@ describe('SpeechInputService', () => {
     spyOnProperty(navigator, 'language', 'get').and.returnValue('zh-CN');
     expect(service.preferredLang()).toBe('zh-CN');
     expect(() => service.rememberLang('zh-CN')).not.toThrow();
+  });
+
+  // Review C1: the browser fires these callbacks outside Angular's zone, so the screen never updated.
+  it('events are delivered inside the Angular zone', () => {
+    const service = make(FakeRecognition);
+    const zone = TestBed.inject(NgZone);
+    const inZone: boolean[] = [];
+    service.start('en-US').subscribe({ next: () => inZone.push(NgZone.isInAngularZone()), complete: () => inZone.push(NgZone.isInAngularZone()) });
+    zone.runOutsideAngular(() => {
+      FakeRecognition.last.fire([['hi', false]]);
+      FakeRecognition.last.onerror?.({ error: 'network' });
+      FakeRecognition.last.onend?.();
+    });
+    expect(inZone).toEqual([true, true, true]);
+  });
+
+  // Review I2: unsubscribing must turn the mic off and drop later results.
+  it('unsubscribing aborts the recogniser and ignores later results', () => {
+    const service = make(FakeRecognition);
+    const events: SpeechEvent[] = [];
+    const sub = service.start('en-US').subscribe(e => events.push(e));
+    const r = FakeRecognition.last;
+    sub.unsubscribe();
+    expect(r.abortCalls).toBe(1);
+    r.fire([['late', true]]);
+    expect(events).toEqual([]);
+    service.stop();
+    expect(r.stopCalls).toBe(0);
   });
 
   it('rememberLang stores the choice', () => {

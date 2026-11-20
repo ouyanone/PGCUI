@@ -1,8 +1,15 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core';
 import { marked } from 'marked';
+import { Subscription } from 'rxjs';
 
 import { ChatService, ChatReply, ChatVariant } from '../../services/chat.service';
 import { AuthService } from '../../services/auth.service';
+import { SpeechEvent, SpeechInputService, VoiceLang } from '../../services/speech-input.service';
+
+const VOICE_BLOCKED = 'Microphone access is blocked. Allow it in your browser settings, or type your question.';
+const VOICE_UNAVAILABLE = "Voice input isn't available right now. Please type your question.";
+/** Recogniser errors that need no message: nothing was said, or listening was stopped on purpose. */
+const VOICE_QUIET = ['no-speech', 'aborted'];
 
 interface ChatLine {
   question: string;
@@ -18,7 +25,7 @@ interface ChatLine {
   templateUrl: './chat-panel.component.html',
   styleUrls: ['./chat-panel.component.css']
 })
-export class ChatPanelComponent implements OnChanges {
+export class ChatPanelComponent implements OnChanges, OnDestroy {
 
   static readonly MAX_QUESTION = 500;
 
@@ -33,9 +40,22 @@ export class ChatPanelComponent implements OnChanges {
   readonly maxLength = ChatPanelComponent.MAX_QUESTION;
   private loaded = false;
 
-  constructor(private chat: ChatService, public auth: AuthService) {}
+  /** Speech input: the language to listen in, whether the mic is on, and the last failure. */
+  voiceLang: VoiceLang;
+  listening = false;
+  voiceError?: string;
+  private listen?: Subscription;
+  /** What the text box held when the mic started; speech is added after it. */
+  private voiceBase = '';
+
+  constructor(private chat: ChatService, public auth: AuthService, public speech: SpeechInputService) {
+    this.voiceLang = speech.supported ? speech.preferredLang() : 'en-US';
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['open'] && !this.open) {
+      this.stopListening();
+    }
     if (changes['open'] && this.open && !this.loaded) {
       this.loaded = true;
       this.chat.history().subscribe(history => {
@@ -49,6 +69,7 @@ export class ChatPanelComponent implements OnChanges {
     if (!question || this.waiting) {
       return;
     }
+    this.stopListening();
     const line: ChatLine = { question };
     this.lines = [...this.lines, line];
     this.draft = '';
@@ -75,6 +96,50 @@ export class ChatPanelComponent implements OnChanges {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
       event.preventDefault();
       this.send();
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.stopListening();
+  }
+
+  toggleLang(): void {
+    this.voiceLang = this.voiceLang === 'en-US' ? 'zh-CN' : 'en-US';
+    this.speech.rememberLang(this.voiceLang);
+  }
+
+  /** Mic tap: start listening, or stop when already listening. Speech fills the box; it never sends. */
+  toggleMic(): void {
+    this.voiceError = undefined;
+    if (this.listening) {
+      this.stopListening();
+      return;
+    }
+    this.voiceBase = this.draft.trim();
+    this.listening = true;
+    this.listen = this.speech.start(this.voiceLang).subscribe({
+      next: event => this.onSpeech(event),
+      complete: () => {
+        this.listening = false;
+        this.listen = undefined;
+      },
+    });
+  }
+
+  private onSpeech(event: SpeechEvent): void {
+    if (event.kind === 'text') {
+      const text = (this.voiceBase ? this.voiceBase + ' ' : '') + event.text.trim();
+      this.draft = text.slice(0, ChatPanelComponent.MAX_QUESTION);
+    } else if (event.code === 'not-allowed' || event.code === 'service-not-allowed') {
+      this.voiceError = VOICE_BLOCKED;
+    } else if (!VOICE_QUIET.includes(event.code)) {
+      this.voiceError = VOICE_UNAVAILABLE;
+    }
+  }
+
+  private stopListening(): void {
+    if (this.listening) {
+      this.speech.stop();
     }
   }
 

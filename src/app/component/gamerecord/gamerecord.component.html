@@ -56,6 +56,7 @@
                 <div class="e-child-name">
                   <mat-icon class="child-arrow">subdirectory_arrow_right</mat-icon>
                   <span [class.link-text]="isLocked(e.status)" (click)="isLocked(e.status) && openEventScoreModal(e)">{{ e.eventName }}</span>
+                  <span class="cup-badge" *ngIf="cupBadge(e) as b">{{ b }}</span>
                   <mat-icon class="view-icon" *ngIf="isLocked(e.status)">open_in_new</mat-icon>
                 </div>
               </td>
@@ -81,6 +82,7 @@
           <tr *ngIf="!row.isTournament" class="e-row">
             <td class="col-name">
               <span [class.link-text]="isLocked(row.event!.status)" (click)="isLocked(row.event!.status) && openEventScoreModal(row.event!)">{{ row.event!.eventName }}</span>
+              <span class="cup-badge" *ngIf="cupBadge(row.event!) as b">{{ b }}</span>
               <mat-icon class="view-icon" *ngIf="isLocked(row.event!.status)">open_in_new</mat-icon>
             </td>
             <td class="col-date">{{ row.event!.eventDate | date:'mediumDate' }}</td>

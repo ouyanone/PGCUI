@@ -28,6 +28,21 @@
     </mat-select>
   </mat-form-field>
 
+  <div style="display:flex; gap:12px; flex-wrap:wrap;">
+    <mat-form-field appearance="outline" style="flex:1 1 160px;">
+      <mat-label>Type</mat-label>
+      <mat-select formControlName="eventType" (selectionChange)="onTypeChange($event.value)" data-test="event-type">
+        <mat-option *ngFor="let t of eventTypes" [value]="t.value">{{ t.label }}</mat-option>
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" style="flex:1 1 140px;">
+      <mat-label>Points multiplier</mat-label>
+      <input matInput type="number" min="0" step="1" formControlName="pointMultiple" data-test="point-multiple">
+      <mat-hint *ngIf="form.get('eventType')?.value === 'PRACTICE'">Practice games earn no Cup points</mat-hint>
+      <mat-error *ngIf="form.get('pointMultiple')?.invalid">0 or more</mat-error>
+    </mat-form-field>
+  </div>
+
   <mat-form-field appearance="outline" class="full-width">
     <mat-label>Course (optional)</mat-label>
     <mat-select formControlName="courseId">

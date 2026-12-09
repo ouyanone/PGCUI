@@ -5,6 +5,7 @@ import { EventRepresentation } from 'src/app/services/api/models/event-represent
 import { CourseRepresentation } from 'src/app/services/api/models/course-representation';
 import { SeasonRepresentation } from 'src/app/services/api/models/season-representation';
 import { PlayerService } from 'src/app/services/player.service';
+import { EVENT_TYPES, defaultMultiple } from 'src/app/shared/event-types';
 
 @Component({
   selector: 'app-event-dialog',
@@ -17,6 +18,7 @@ export class EventDialogComponent implements OnInit {
   isEdit: boolean;
 
   readonly statusOptions = ['INIT', 'NOTSTART', 'FINISHED', 'CLOSED'];
+  readonly eventTypes = EVENT_TYPES;
 
   constructor(
     private fb: FormBuilder,
@@ -33,7 +35,21 @@ export class EventDialogComponent implements OnInit {
       status:    [e?.status || 'INIT', Validators.required],
       courseId:  [e?.course?.id || null],
       seasonId:  [e?.season?.id || null],
+      eventType: [e?.eventType || 'REGULAR', Validators.required],
+      pointMultiple: [e?.pointMultiple ?? defaultMultiple(e?.eventType), [Validators.required, Validators.min(0)]],
     });
+    this.lockMultipleForPractice(this.form.value.eventType);
+  }
+
+  /** Choosing a type fills in its default multiplier; Practice is always 0 (no Cup points). */
+  onTypeChange(type: string) {
+    this.form.patchValue({ pointMultiple: defaultMultiple(type) });
+    this.lockMultipleForPractice(type);
+  }
+
+  private lockMultipleForPractice(type: string) {
+    const ctl = this.form.get('pointMultiple')!;
+    if (type === 'PRACTICE') { ctl.setValue(0); ctl.disable(); } else { ctl.enable(); }
   }
 
   ngOnInit() {
@@ -47,7 +63,7 @@ export class EventDialogComponent implements OnInit {
 
   save() {
     if (this.form.invalid) return;
-    const v = this.form.value;
+    const v = this.form.getRawValue();
     const result: EventRepresentation = {
       ...(this.isEdit ? { id: this.data.event!.id } : {}),
       eventName: v.eventName,
@@ -56,6 +72,8 @@ export class EventDialogComponent implements OnInit {
       status:    v.status,
       course:    v.courseId ? { id: v.courseId } : undefined,
       season:    v.seasonId ? { id: v.seasonId } : undefined,
+      eventType: v.eventType,
+      pointMultiple: Number(v.pointMultiple),
     };
     this.dialogRef.close(result);
   }

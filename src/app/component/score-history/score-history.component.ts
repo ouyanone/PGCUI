@@ -29,8 +29,21 @@ export class ScoreHistoryComponent implements OnInit {
     @Inject(MAT_DIALOG_DATA) public data: { playerId: number; returnToProfile?: boolean }
   ) {}
 
+  /** Practice games are hidden unless this toggle is on (PGC Cup design 2026-12-09). */
+  showPractice = false;
+
   ngOnInit() {
-    this.service.getScoreHistory(this.data.playerId).subscribe({
+    this.load();
+  }
+
+  togglePractice() {
+    this.showPractice = !this.showPractice;
+    this.loading = true;
+    this.load();
+  }
+
+  private load() {
+    this.service.getScoreHistory(this.data.playerId, this.showPractice).subscribe({
       next: h => {
         this.history = h;
         this.loading = false;

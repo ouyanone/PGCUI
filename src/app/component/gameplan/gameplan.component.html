@@ -45,7 +45,7 @@
     <div class="event-cards">
       <mat-card class="event-card" *ngFor="let e of events" (click)="selectEvent(e)" appearance="outlined">
         <mat-card-header>
-          <mat-card-title>{{ e.eventName }}</mat-card-title>
+          <mat-card-title>{{ e.eventName }} <span class="cup-badge" *ngIf="cupBadge(e) as b">{{ b }}</span></mat-card-title>
           <mat-card-subtitle>{{ e.eventDate | date:'mediumDate' }}</mat-card-subtitle>
         </mat-card-header>
         <mat-card-content>

@@ -7,6 +7,10 @@ export class EventRepresentation {
   eventDate?: string;
   eventStory?: string;
   status?: string;
+  /** PGC Cup: REGULAR, PLAYOFF or PRACTICE. */
+  eventType?: string;
+  /** PGC Cup points multiplier: event points = (16 - rank) x this. */
+  pointMultiple?: number;
   course?: any;
   season?: any;
   player?: any;

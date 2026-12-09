@@ -137,3 +137,7 @@ body {
   .main-content { padding: 10px; }
   .donation-form { min-width: unset; }
 }
+
+/* PGC Cup event badge (Playoff ×3, Practice, ×2): design 2026-12-09 */
+.cup-badge { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 18px; white-space: nowrap; vertical-align: middle; background: #e8f0e9; color: #1e5631; border: 1px solid #b9d3be; }
+.sh-practice { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }

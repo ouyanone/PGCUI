@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { cupBadge } from 'src/app/shared/event-types';
 import { PlayerService } from '../../services/player.service';
 import { AuthService } from '../../services/auth.service';
 import { EventRepresentation } from '../../services/api/models/event-representation';
@@ -245,6 +246,9 @@ export class GameplanComponent implements OnInit {
       error: () => { this.statusChanging = false; }
     });
   }
+
+  /** PGC Cup badge: "Playoff ×3", "Practice", "×2"; null for a plain regular event. */
+  readonly cupBadge = cupBadge;
 
   statusColor(status: string | undefined) {
     switch (status) {

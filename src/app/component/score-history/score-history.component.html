@@ -13,6 +13,7 @@
         <span *ngIf="history?.pgcHandicap != null">PGC Handicap {{ history?.pgcHandicap }}</span>
         <span *ngIf="history?.handicap">GHIN {{ history?.handicap }}</span>
         <span>{{ rounds.length }} round{{ rounds.length === 1 ? '' : 's' }}{{ showAllSeasons ? ' all time' : ' in ' + seasonLabel }}</span>
+        <label class="sh-practice"><input type="checkbox" [checked]="showPractice" (change)="togglePractice()" data-test="show-practice"> Show practice games</label>
       </div>
     </div>
     <button mat-icon-button class="sh-close" (click)="close()" aria-label="Close">
@@ -86,6 +87,7 @@
               <span class="g-date">{{ r.eventDate | date:'MM/dd/yy' }}</span>
               <span class="g-name">
                 {{ r.eventName }}
+                <span class="cup-badge" *ngIf="r.eventType === 'PRACTICE'">Practice</span>
                 <span class="g-course" *ngIf="r.clubName">· {{ r.clubName }}</span>
               </span>
               <span class="g-sc">{{ r.gross }}</span>

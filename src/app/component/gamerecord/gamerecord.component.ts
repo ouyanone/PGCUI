@@ -1,4 +1,5 @@
 import { Component, OnInit } from '@angular/core';
+import { cupBadge } from 'src/app/shared/event-types';
 import { MatDialog } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 
@@ -142,6 +143,9 @@ export class GamerecordComponent implements OnInit {
       });
     });
   }
+
+  /** PGC Cup badge: "Playoff ×3", "Practice", "×2"; null for a plain regular event. */
+  readonly cupBadge = cupBadge;
 
   statusColor(status: string | undefined) {
     switch (status) {

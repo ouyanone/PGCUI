@@ -54,8 +54,10 @@ export class PlayerService {
   }
 
   // Every round this player has posted. Public — no credentials needed.
-  getScoreHistory(playerId: number) {
-    return this.http.get<PlayerScoreHistory>(`${this.baseUrl}webapi/players/${playerId}/score-history`);
+  /** Practice games are hidden unless asked for (PGC Cup design 2026-12-09). */
+  getScoreHistory(playerId: number, includePractice = false) {
+    return this.http.get<PlayerScoreHistory>(`${this.baseUrl}webapi/players/${playerId}/score-history`,
+      { params: { includePractice: String(includePractice) } });
   }
 
   getPlayerById(id:any) {

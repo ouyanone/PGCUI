@@ -1,6 +1,8 @@
 export interface ScoreHistoryRound {
   eventId?: number;
   eventName?: string;
+  /** REGULAR, PLAYOFF or PRACTICE (PGC Cup). */
+  eventType?: string;
   eventDate?: string;
   clubName?: string;
   courseName?: string;

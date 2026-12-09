@@ -28,10 +28,21 @@
 
   <form class="chat-input" (ngSubmit)="send()">
     <textarea data-test="question" name="question" rows="2" [(ngModel)]="draft" [maxLength]="maxLength"
-              placeholder="Ask about the club…" (keydown)="onKeydown($event)"></textarea>
+              [readonly]="listening" placeholder="Ask about the club…" (keydown)="onKeydown($event)"></textarea>
+    <ng-container *ngIf="speech.supported">
+      <button mat-button type="button" class="voice-lang" data-test="voice-lang" (click)="toggleLang()"
+              [attr.aria-label]="voiceLang === 'zh-CN' ? 'Voice language: Chinese' : 'Voice language: English'">{{ voiceLang === 'zh-CN' ? '中' : 'EN' }}</button>
+      <button mat-icon-button type="button" data-test="mic" (click)="toggleMic()" [disabled]="waiting"
+              [color]="listening ? 'warn' : undefined" [attr.aria-pressed]="listening"
+              [attr.aria-label]="listening ? 'Stop listening' : 'Speak your question'">
+        <mat-icon>{{ listening ? 'stop' : 'mic' }}</mat-icon>
+      </button>
+    </ng-container>
     <button mat-icon-button color="primary" type="submit" data-test="send" aria-label="Send"
             [disabled]="waiting || !draft.trim()">
       <mat-icon>send</mat-icon>
     </button>
   </form>
+  <div class="voice-status" data-test="listening" *ngIf="listening">listening…</div>
+  <div class="voice-status voice-error" data-test="voice-error" role="alert" *ngIf="voiceError">{{ voiceError }}</div>
 </aside>

@@ -82,6 +82,19 @@
   border-radius: 6px;
 }
 
+.voice-lang {
+  min-width: 36px;
+  padding: 0 6px;
+}
+.voice-status {
+  font-size: 12px;
+  padding: 0 12px 8px;
+  color: #616161;
+}
+.voice-error {
+  color: #c62828;
+}
+
 /* Phones: the panel takes the whole screen below the toolbar. */
 @media (max-width: 599px) {
   .chat-panel {

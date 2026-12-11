@@ -1,10 +1,10 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { FormsModule } from '@angular/forms';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Subject, of } from 'rxjs';
 
 import { ChatPanelComponent } from './chat-panel.component';
-import { ChatService, ChatReply } from '../../services/chat.service';
+import { ChatEvent, ChatService, ChatReply } from '../../services/chat.service';
 import { AuthService } from '../../services/auth.service';
 import { MaterialModule } from '../../material-module';
 import { SpeechEvent, SpeechInputService, VoiceLang } from '../../services/speech-input.service';
@@ -62,13 +62,6 @@ describe('ChatPanelComponent', () => {
   it('panel: title is plain for the default variant', () => {
     open();
     expect(el().querySelector('.chat-title')!.textContent!.trim()).toBe('Club Assistant');
-  });
-
-  it('panel: sends with its variant', () => {
-    component.variant = 'springai';
-    open();
-    send('Where am I?');
-    expect(chat.ask).toHaveBeenCalledWith('Where am I?', 'springai');
   });
 
   it('panel: does not load history while closed', () => {
@@ -178,6 +171,173 @@ describe('ChatPanelComponent', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(chat.ask).toHaveBeenCalledOnceWith('hi', 'sdk');
   });
+});
+
+describe('ChatPanelComponent streaming', () => {
+  let fixture: ComponentFixture<ChatPanelComponent>;
+  let component: ChatPanelComponent;
+  let chat: jasmine.SpyObj<ChatService>;
+  let events: Subject<ChatEvent>;
+
+  beforeEach(async () => {
+    chat = jasmine.createSpyObj<ChatService>('ChatService', ['history', 'ask', 'askStream']);
+    chat.history.and.returnValue(of([]));
+    chat.ask.and.returnValue(new Subject<ChatReply>());
+    events = new Subject<ChatEvent>();
+    chat.askStream.and.returnValue(events);
+    await TestBed.configureTestingModule({
+      declarations: [ChatPanelComponent],
+      imports: [FormsModule, NoopAnimationsModule, MaterialModule],
+      providers: [
+        { provide: ChatService, useValue: chat },
+        { provide: AuthService, useValue: { signInUrl: 'https://club.test/signin' } },
+        { provide: SpeechInputService, useValue: { supported: false } },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(ChatPanelComponent);
+    component = fixture.componentInstance;
+    component.variant = 'springai';
+  });
+
+  function start(q = 'Where am I?') {
+    component.open = true;
+    component.ngOnChanges({ open: { currentValue: true, previousValue: false, firstChange: true, isFirstChange: () => true } } as any);
+    component.draft = q;
+    component.send();
+    fixture.detectChanges();
+  }
+
+  function emit(e: ChatEvent) {
+    events.next(e);
+    tick(100);
+    fixture.detectChanges();
+  }
+
+  function messages(): HTMLElement {
+    return (fixture.nativeElement as HTMLElement).querySelector('[data-test=messages]') as HTMLElement;
+  }
+
+  it('springai uses askStream', () => {
+    start();
+    expect(chat.askStream).toHaveBeenCalledOnceWith('Where am I?');
+    expect(chat.ask).not.toHaveBeenCalled();
+    expect(messages().textContent).toContain('thinking…');
+  });
+
+  it('sdk uses ask', () => {
+    component.variant = 'sdk';
+    start();
+    expect(chat.ask).toHaveBeenCalledOnceWith('Where am I?', 'sdk');
+    expect(chat.askStream).not.toHaveBeenCalled();
+  });
+
+  it('status replaces thinking…', fakeAsync(() => {
+    start();
+    emit({ kind: 'status', text: 'Checking standings…' });
+    expect(messages().textContent).toContain('Checking standings…');
+    expect(messages().textContent).not.toContain('thinking…');
+  }));
+
+  it('text grows in the answer, and the status line goes', fakeAsync(() => {
+    start();
+    emit({ kind: 'status', text: 'Checking standings…' });
+    emit({ kind: 'text', text: 'You are ' });
+    emit({ kind: 'text', text: '**7th**' });
+    expect(messages().querySelector('.chat-answer')!.textContent!.trim()).toBe('You are 7th');
+    expect(messages().querySelector('.chat-answer strong')!.textContent).toBe('7th');
+    expect(messages().textContent).not.toContain('Checking');
+    expect(component.waiting).toBeTrue();
+  }));
+
+  it('status after text clears the text', fakeAsync(() => {
+    start();
+    emit({ kind: 'text', text: 'Let me check.' });
+    emit({ kind: 'status', text: 'Checking standings…' });
+    expect(messages().textContent).not.toContain('Let me check.');
+    emit({ kind: 'text', text: 'You are 7th' });
+    expect(messages().textContent).toContain('You are 7th');
+    expect(messages().textContent).not.toContain('Let me check.');
+  }));
+
+  it('done replaces the text with the final answer and frees the input', fakeAsync(() => {
+    start();
+    emit({ kind: 'text', text: 'You are 7' });
+    emit({ kind: 'done', answer: 'You are 7th.' });
+    events.complete();
+    fixture.detectChanges();
+    expect(messages().querySelector('.chat-answer')!.textContent!.trim()).toBe('You are 7th.');
+    expect(messages().textContent).not.toContain('thinking…');
+    expect(component.waiting).toBeFalse();
+  }));
+
+  it('a piece rendered late does not overwrite the final answer', fakeAsync(() => {
+    start();
+    events.next({ kind: 'text', text: 'You' });
+    events.next({ kind: 'done', answer: 'You are 7th.' });
+    events.complete();
+    tick(200);
+    fixture.detectChanges();
+    expect(messages().querySelector('.chat-answer')!.textContent!.trim()).toBe('You are 7th.');
+  }));
+
+  it('refusal clears the text and shows its message', fakeAsync(() => {
+    start();
+    emit({ kind: 'text', text: 'You are' });
+    emit({ kind: 'refusal', refusal: 'unavailable', message: 'Please try later.' });
+    events.complete();
+    fixture.detectChanges();
+    expect(messages().querySelector('.chat-answer')).toBeNull();
+    expect(messages().textContent).toContain('Please try later.');
+    expect(component.waiting).toBeFalse();
+  }));
+
+  it('dropped clears the text, shows the reload message, and does not resend', fakeAsync(() => {
+    start();
+    emit({ kind: 'text', text: 'You are' });
+    emit({ kind: 'dropped' });
+    events.complete();
+    fixture.detectChanges();
+    expect(messages().querySelector('.chat-answer')).toBeNull();
+    expect(messages().textContent).toContain('The connection dropped before the answer finished. It may have been saved: reload the page before asking again.');
+    expect(chat.askStream).toHaveBeenCalledTimes(1);
+    expect(component.waiting).toBeFalse();
+  }));
+
+  it('ten quick pieces render at most twice in 100 ms', fakeAsync(() => {
+    start();
+    const render = spyOn(component as any, 'render').and.callThrough();
+    for (let i = 0; i < 10; i++) {
+      events.next({ kind: 'text', text: 'x' });
+      tick(10);
+    }
+    expect(render.calls.count()).toBeLessThanOrEqual(2);
+    tick(100);
+    fixture.detectChanges();
+    expect(messages().textContent).toContain('xxxxxxxxxx');
+  }));
+
+  it('script tag in streamed text is not rendered as a script', fakeAsync(() => {
+    start();
+    emit({ kind: 'text', text: 'Hi <script>window.__pwned = 1</script><img src=x onerror="window.__pwned=2">' });
+    expect(messages().querySelector('script')).toBeNull();
+    expect(messages().innerHTML).not.toContain('onerror');
+    expect((window as any).__pwned).toBeUndefined();
+  }));
+
+  it('follows the text unless scrolled up', fakeAsync(() => {
+    start();
+    const box = messages();
+    box.style.cssText = 'height:100px;max-height:100px;overflow-y:auto;display:block;flex:none';
+    const long = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}\n\n`).join('');
+    emit({ kind: 'text', text: long(30) });
+    tick(100);
+    expect(box.scrollTop).toBeGreaterThan(100);
+    expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeLessThan(40);
+    box.scrollTop = 0;
+    emit({ kind: 'text', text: long(30) });
+    tick(100);
+    expect(box.scrollTop).toBe(0);
+  }));
 });
 
 describe('ChatPanelComponent voice input', () => {

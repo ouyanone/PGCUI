@@ -8,7 +8,7 @@
     </button>
   </header>
 
-  <div class="chat-messages" data-test="messages">
+  <div class="chat-messages" data-test="messages" #messages>
     <p class="chat-hint" *ngIf="lines.length === 0 && !waiting">
       Ask about standings, players, events, scores or club news.
     </p>
@@ -23,7 +23,7 @@
         {{ line.message || "The club assistant can't answer right now. Please try again in a few minutes." }}
       </div>
     </div>
-    <div class="chat-thinking" *ngIf="waiting">thinking…</div>
+    <div class="chat-thinking" *ngIf="waiting && status">{{ status }}</div>
   </div>
 
   <form class="chat-input" (ngSubmit)="send()">

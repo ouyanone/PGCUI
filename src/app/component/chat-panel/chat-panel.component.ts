@@ -1,8 +1,8 @@
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core';
+import { AfterViewChecked, Component, ElementRef, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, ViewChild } from '@angular/core';
 import { marked } from 'marked';
 import { Subscription } from 'rxjs';
 
-import { ChatService, ChatReply, ChatVariant } from '../../services/chat.service';
+import { ChatEvent, ChatService, ChatReply, ChatVariant } from '../../services/chat.service';
 import { AuthService } from '../../services/auth.service';
 import { SpeechEvent, SpeechInputService, VoiceLang } from '../../services/speech-input.service';
 
@@ -12,6 +12,13 @@ const VOICE_DICTATION_OFF = 'Voice input is turned off on this device. On iPhone
 const VOICE_UNAVAILABLE = "Voice input isn't available right now. Please type your question.";
 /** Recogniser errors that need no message: nothing was said, or listening was stopped on purpose. */
 const VOICE_QUIET = ['no-speech', 'aborted'];
+
+const THINKING = 'thinking…';
+const DROPPED = 'The connection dropped before the answer finished. It may have been saved: reload the page before asking again.';
+/** Growing text is drawn at most this often. */
+const DRAW_MS = 100;
+/** Within this many pixels of the bottom, the messages follow the text down. */
+const FOLLOW_PX = 40;
 
 interface ChatLine {
   question: string;
@@ -27,7 +34,7 @@ interface ChatLine {
   templateUrl: './chat-panel.component.html',
   styleUrls: ['./chat-panel.component.css']
 })
-export class ChatPanelComponent implements OnChanges, OnDestroy {
+export class ChatPanelComponent implements OnChanges, OnDestroy, AfterViewChecked {
 
   static readonly MAX_QUESTION = 500;
 
@@ -39,6 +46,12 @@ export class ChatPanelComponent implements OnChanges, OnDestroy {
   lines: ChatLine[] = [];
   draft = '';
   waiting = false;
+  /** What the assistant is doing; empty once its answer is showing. */
+  status = THINKING;
+  private asking?: Subscription;
+  private drawTimer?: ReturnType<typeof setTimeout>;
+  private follow = false;
+  @ViewChild('messages') private messages?: ElementRef<HTMLElement>;
   readonly maxLength = ChatPanelComponent.MAX_QUESTION;
   private loaded = false;
 
@@ -77,6 +90,12 @@ export class ChatPanelComponent implements OnChanges, OnDestroy {
     this.lines = [...this.lines, line];
     this.draft = '';
     this.waiting = true;
+    this.status = THINKING;
+    this.follow = true;
+    if (this.variant === 'springai') {
+      this.askStream(question, line);
+      return;
+    }
     this.chat.ask(question, this.variant).subscribe({
       next: (reply: ChatReply) => {
         if (reply.answer !== undefined) {
@@ -94,6 +113,74 @@ export class ChatPanelComponent implements OnChanges, OnDestroy {
     });
   }
 
+  /** Shows the answer as it is written. Never asks again by itself: an admin's question may have changed something. */
+  private askStream(question: string, line: ChatLine): void {
+    let text = '';
+    const stopDrawing = () => {
+      clearTimeout(this.drawTimer);
+      this.drawTimer = undefined;
+    };
+    const fail = (refusal: string, message?: string) => {
+      line.answerHtml = undefined;
+      line.refusal = refusal;
+      line.message = message;
+    };
+    const finish = () => {
+      stopDrawing();
+      this.waiting = false;
+    };
+    this.asking = this.chat.askStream(question).subscribe({
+      next: (e: ChatEvent) => {
+        this.followIfAtBottom();
+        if (e.kind === 'text') {
+          text += e.text;
+          this.drawTimer ??= setTimeout(() => {
+            this.drawTimer = undefined;
+            this.followIfAtBottom();
+            this.status = '';
+            line.answerHtml = this.render(text);
+          }, DRAW_MS);
+          return;
+        }
+        stopDrawing();
+        switch (e.kind) {
+          case 'status':
+            text = '';
+            line.answerHtml = undefined;
+            this.status = e.text;
+            break;
+          case 'done':
+            line.answerHtml = this.render(e.answer);
+            break;
+          case 'refusal':
+            fail(e.refusal, e.message);
+            break;
+          case 'dropped':
+            fail('dropped', DROPPED);
+            break;
+        }
+      },
+      error: () => {
+        fail('unavailable');
+        finish();
+      },
+      complete: finish,
+    });
+  }
+
+  private followIfAtBottom(): void {
+    const box = this.messages?.nativeElement;
+    this.follow ||= !!box && box.scrollHeight - box.scrollTop - box.clientHeight < FOLLOW_PX;
+  }
+
+  ngAfterViewChecked(): void {
+    const box = this.messages?.nativeElement;
+    if (this.follow && box) {
+      this.follow = false;
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+
   onKeydown(event: KeyboardEvent): void {
     // isComposing / keyCode 229: Enter is confirming a Chinese (IME) candidate, not sending.
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
@@ -103,6 +190,8 @@ export class ChatPanelComponent implements OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.asking?.unsubscribe();
+    clearTimeout(this.drawTimer);
     this.cancelListening();
   }
 

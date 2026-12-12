@@ -59,6 +59,19 @@ describe('ChatPanelComponent', () => {
     expect(el().querySelector('.chat-title')!.textContent!.trim()).toBe('Club Assistant (Spring AI)');
   });
 
+  it('panel: says how the Spring AI assistant is built', () => {
+    component.variant = 'springai';
+    open();
+    expect(el().querySelector('[data-test=built-with]')!.textContent!.trim())
+      .toBe('Built with Spring AI · streams its answers');
+  });
+
+  it('panel: says how the Java SDK assistant is built', () => {
+    open();
+    expect(el().querySelector('[data-test=built-with]')!.textContent!.trim())
+      .toBe("Built by hand on Anthropic's Java SDK");
+  });
+
   it('panel: title is plain for the default variant', () => {
     open();
     expect(el().querySelector('.chat-title')!.textContent!.trim()).toBe('Club Assistant');

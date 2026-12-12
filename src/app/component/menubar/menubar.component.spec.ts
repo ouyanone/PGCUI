@@ -96,4 +96,11 @@ describe('MenubarComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.chatOpen).toBeNull();
   });
+  it('menubar: each chat button says how that assistant is built', async () => {
+    await render({ loggedIn: true, name: 'Jane Lee' });
+    const titles = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.toolbar-chat-btn'))
+      .map(b => b.getAttribute('title'));
+    expect(titles).toEqual(["Club assistant, built by hand on Anthropic's Java SDK",
+      'Club assistant, built with Spring AI (streams its answers)']);
+  });
 });

@@ -27,7 +27,10 @@
   background: #2e7d32;
   color: #fff;
 }
+.chat-heading { display: flex; flex-direction: column; line-height: 1.2; }
 .chat-title { font-weight: 600; }
+/* How this assistant is built: both are kept to show the two approaches side by side. */
+.chat-built { font-size: 12px; opacity: 0.85; }
 .chat-spacer { flex: 1; }
 .chat-header button { color: #fff; }
 
